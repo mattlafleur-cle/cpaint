@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forest City CPA work board</title>
+<meta name="claude:search" content="An internal work board for an accounting firm: a client list with services and status, recurring client tasks with due dates, and a board showing which bookkeeper is assigned to each client. Staff reassign clients, add tasks, and track overdue work. Similar to a practice management or workflow tracker.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Sofia+Sans+Condensed:wght@700;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#120d0b);--ink:light-dark(#111,#f3eeea);--mut:light-dark(#5d5d5d,#a89f99);--line:light-dark(#e3e3e3,#2e2622);--card:light-dark(#f6f6f6,#1c1613);--acc:#ff4a1c;--accInk:light-dark(#c62e06,#ff7a55);--ok:light-dark(#1d6b3a,#6fd08f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Sofia Sans Condensed","Arial Narrow",sans-serif;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,5vw,48px);font-weight:800}
+h2{font-size:28px;font-weight:800}
+h3{font-size:20px;font-weight:700}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+header{background:#111;color:#fff;padding:22px 0 0}
+header .top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between}
+header p{margin:6px 0 0;color:#bdbdbd}
+.stats{display:flex;flex-wrap:wrap;gap:8px 28px}
+.stat b{display:block;font:800 36px/1 "Sofia Sans Condensed",sans-serif}
+.stat span{font-size:13px;color:#bdbdbd}
+.stat.hot b{color:var(--acc)}
+nav{display:flex;gap:4px;margin-top:18px;overflow-x:auto}
+nav a{color:#ddd;text-decoration:none;padding:12px 16px;font-weight:600;border-radius:8px 8px 0 0;white-space:nowrap}
+nav a[aria-current]{background:var(--bg);color:var(--ink)}
+main{padding:24px 0 60px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:18px}
+.bar .grow{flex:1 1 200px}
+input,select,textarea,button{font:inherit;font-size:16px;color:inherit}
+input,select,textarea{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 10px;min-height:44px;width:100%}
+textarea{min-height:90px;resize:vertical}
+select.inline{min-height:36px;padding:5px 8px;font-size:15px;width:auto;max-width:100%}
+button{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:600}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+button.link{background:none;border:0;padding:0;min-height:0;color:inherit;text-decoration:underline;text-underline-offset:3px;font-weight:600;text-align:start}
+button.danger{color:var(--accInk)}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.notice{padding:16px 18px;background:var(--card);border-radius:10px;margin-bottom:18px}
+.notice.warn{border-left:6px solid var(--acc)}
+.muted{color:var(--mut)}
+.small{font-size:13px}
+/* board */
+.board{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px;align-items:start}
+.col{background:var(--card);border-radius:12px;padding:14px}
+.col.unassigned{background:light-dark(#fff1ec,#2a140c);outline:2px solid var(--acc)}
+.col header{all:unset;display:block;margin-bottom:10px}
+.col .meta{font-size:13px;color:var(--mut)}
+.col .meta .od{color:var(--accInk);font-weight:600}
+.cc{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:8px;display:grid;gap:6px}
+.cc .svc{font-size:13px;color:var(--mut)}
+.cc .row{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:space-between;font-size:13px}
+.pill{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--line)}
+.pill.od{background:var(--acc);color:#fff}
+.pill.wait{background:light-dark(#ffe9a8,#5a4710)}
+.pill.rev{background:light-dark(#dbe7ff,#1e3160)}
+.pill.done{background:light-dark(#d9f2e1,#143823)}
+.empty{font-size:14px;color:var(--mut);padding:8px 2px}
+/* tables */
+table{width:100%;border-collapse:collapse}
+th{text-align:start;font-size:13px;color:var(--mut);font-weight:600;border-bottom:2px solid var(--ink);padding:8px}
+td{border-bottom:1px solid var(--line);padding:10px 8px;vertical-align:top}
+tr.isdone td{color:var(--mut)}
+tr.isdone .ttl{text-decoration:line-through}
+.group{margin:26px 0 6px;display:flex;gap:10px;align-items:baseline}
+.group h3.od{color:var(--accInk)}
+input[type=checkbox]{width:22px;height:22px;min-height:0;accent-color:var(--acc)}
+/* team */
+.team{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}
+.load{height:10px;background:var(--line);border-radius:99px;overflow:hidden;margin:8px 0 4px}
+.load i{display:block;height:100%;background:var(--ink)}
+.load i.over{background:var(--acc)}
+/* dialog */
+dialog{border:0;border-radius:14px;padding:0;width:min(560px,94vw);background:var(--bg);color:var(--ink);box-shadow:0 20px 60px #0006}
+dialog::backdrop{background:#0008}
+dialog form{padding:22px;display:grid;gap:12px}
+.f2{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+label{display:grid;gap:4px;font-size:14px;font-weight:600}
+label.chk{display:flex;gap:10px;align-items:center}
+.actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;margin-top:6px}
+.actions div{display:flex;gap:10px;flex-wrap:wrap}
+.presets{display:flex;flex-wrap:wrap;gap:6px}
+.presets button{min-height:36px;font-size:14px;padding:0 10px}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#111;color:#fff;padding:10px 16px;border-radius:8px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+pre,.scroll{overflow-x:auto}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--mut);font-size:13px}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <h1>Forest City CPA work board</h1>
+        <p>Clients, their recurring work, and who owns it.</p>
+      </div>
+      <div class="stats" id="stats"></div>
+    </div>
+    <nav id="nav">
+      <a href="#assignments">Assignments</a>
+      <a href="#clients">Clients</a>
+      <a href="#tasks">Tasks</a>
+      <a href="#team">Team</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <div id="status" class="notice">Loading shared data…</div>
+
+  <section id="v-assignments" hidden>
+    <div class="bar">
+      <h2 class="grow">Who has which client</h2>
+      <button class="pri" data-act="new-client">Add client</button>
+    </div>
+    <p class="muted small">Reassign a client with the dropdown on its card. Tasks without their own assignee follow the client's bookkeeper.</p>
+    <div class="board" id="board"></div>
+  </section>
+
+  <section id="v-clients" hidden>
+    <div class="bar">
+      <h2 class="grow">Clients</h2>
+      <button data-act="bulk">Paste a list</button>
+      <button class="pri" data-act="new-client">Add client</button>
+    </div>
+    <div class="bar">
+      <input id="cq" class="grow" type="search" placeholder="Search clients, services, notes" aria-label="Search clients">
+      <select id="cbk" aria-label="Filter by bookkeeper" style="width:auto"></select>
+      <select id="cst" aria-label="Filter by status" style="width:auto">
+        <option value="">All statuses</option>
+        <option value="open" selected>Active and onboarding</option>
+        <option>Active</option><option>Onboarding</option><option>Paused</option><option>Offboarded</option>
+      </select>
+    </div>
+    <table class="stack">
+      <thead><tr><th>Client</th><th>Type</th><th>Services</th><th>Bookkeeper</th><th>Open tasks</th><th>Next due</th><th>Status</th></tr></thead>
+      <tbody id="ctable"></tbody>
+    </table>
+  </section>
+
+  <section id="v-tasks" hidden>
+    <div class="bar">
+      <h2 class="grow">Tasks</h2>
+      <button class="pri" data-act="new-task">Add task</button>
+    </div>
+    <div class="bar">
+      <select id="tbk" aria-label="Filter by assignee" style="width:auto"></select>
+      <select id="tcl" aria-label="Filter by client" style="width:auto"></select>
+      <select id="tst" aria-label="Filter by status" style="width:auto">
+        <option value="open" selected>All open</option>
+        <option>Not started</option><option>In progress</option><option>Waiting on client</option><option>Ready for review</option>
+        <option value="Done">Done</option>
+      </select>
+    </div>
+    <div id="tlist"></div>
+  </section>
+
+  <section id="v-team" hidden>
+    <div class="bar">
+      <h2 class="grow">Team</h2>
+      <button class="pri" data-act="new-bk">Add bookkeeper</button>
+    </div>
+    <p class="muted small">Capacity is the most clients you want a person to carry. The bar turns red past it.</p>
+    <div class="team" id="team"></div>
+  </section>
+</main>
+
+<dialog id="dClient"><form method="dialog" id="fClient">
+  <h2 id="dClientT">Client</h2>
+  <label>Client name<input id="c_name" required></label>
+  <div class="f2">
+    <label>Type<select id="c_type"><option>Business</option><option>Nonprofit</option><option>Church or synagogue</option><option>Individual</option><option>Other</option></select></label>
+    <label>Status<select id="c_status"><option>Active</option><option>Onboarding</option><option>Paused</option><option>Offboarded</option></select></label>
+  </div>
+  <label>Services<input id="c_services" placeholder="Monthly bookkeeping, payroll, 990"></label>
+  <div class="f2">
+    <label>Frequency<select id="c_freq"><option>Monthly</option><option>Quarterly</option><option>Annual</option><option>As needed</option></select></label>
+    <label>Software<select id="c_soft"><option>QuickBooks Online</option><option>Xero</option><option>Other</option><option>None</option></select></label>
+  </div>
+  <div class="f2">
+    <label>Bookkeeper<select id="c_bk"></select></label>
+    <label>Reviewer<select id="c_rev"></select></label>
+  </div>
+  <label>Notes<textarea id="c_notes" placeholder="Contacts, quirks, where files live"></textarea></label>
+  <label class="chk" id="c_mkwrap"><input type="checkbox" id="c_mk"> Create a recurring monthly close task</label>
+  <div class="actions">
+    <button type="button" class="danger" id="c_del">Delete client</button>
+    <div><button type="button" data-close>Cancel</button><button class="pri" id="c_save">Save</button></div>
+  </div>
+</form></dialog>
+
+<dialog id="dTask"><form method="dialog" id="fTask">
+  <h2 id="dTaskT">Task</h2>
+  <div class="presets" id="presets"></div>
+  <label>Task<input id="t_title" required></label>
+  <label>Client<select id="t_client" required></select></label>
+  <div class="f2">
+    <label>Assignee<select id="t_who"></select></label>
+    <label>Due date<input id="t_due" type="date"></label>
+  </div>
+  <div class="f2">
+    <label>Repeats<select id="t_rep"><option value="">Does not repeat</option><option>Monthly</option><option>Quarterly</option><option>Annual</option></select></label>
+    <label>Status<select id="t_status"><option>Not started</option><option>In progress</option><option>Waiting on client</option><option>Ready for review</option><option>Done</option></select></label>
+  </div>
+  <label>Notes<textarea id="t_notes"></textarea></label>
+  <div class="actions">
+    <button type="button" class="danger" id="t_del">Delete task</button>
+    <div><button type="button" data-close>Cancel</button><button class="pri">Save</button></div>
+  </div>
+</form></dialog>
+
+<dialog id="dBk"><form method="dialog" id="fBk">
+  <h2 id="dBkT">Bookkeeper</h2>
+  <label>Name<input id="b_name" required></label>
+  <div class="f2">
+    <label>Role<select id="b_role"><option>Bookkeeper</option><option>Senior bookkeeper</option><option>Reviewer</option><option>Partner</option></select></label>
+    <label>Client capacity<input id="b_cap" type="number" min="0" step="1" placeholder="e.g. 12"></label>
+  </div>
+  <label>Email<input id="b_email" type="email"></label>
+  <label class="chk"><input type="checkbox" id="b_active" checked> Active</label>
+  <div class="actions">
+    <button type="button" class="danger" id="b_del">Remove</button>
+    <div><button type="button" data-close>Cancel</button><button class="pri">Save</button></div>
+  </div>
+</form></dialog>
+
+<dialog id="dBulk"><form method="dialog" id="fBulk">
+  <h2>Paste a client list</h2>
+  <p class="muted small" style="margin:0">One client per line. Optional: add a tab or comma, then services. Example: <code>Seascape LLC, Monthly bookkeeping</code></p>
+  <textarea id="bulk_txt" style="min-height:200px"></textarea>
+  <label>Assign all to<select id="bulk_bk"></select></label>
+  <div class="actions"><span></span><div><button type="button" data-close>Cancel</button><button class="pri">Add clients</button></div></div>
+</form></dialog>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script type="module">
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)).replace(/-/g,'').slice(0,16);
+const S = { clients: new Map(), tasks: new Map(), bookkeepers: new Map(), loaded: new Set() };
+let db = null;
+
+/* dates: local, YYYY-MM-DD */
+const pad = n => String(n).padStart(2,'0');
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const today = () => ymd(new Date());
+const parse = s => { const [y,m,d] = s.split('-').map(Number); return new Date(y, m-1, d); };
+const fmt = s => s ? parse(s).toLocaleDateString(undefined, {month:'short', day:'numeric', year: parse(s).getFullYear() === new Date().getFullYear() ? undefined : 'numeric'}) : '';
+const addMonths = (s, n) => { const d = parse(s), day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth()+n); const last = new Date(d.getFullYear(), d.getMonth()+1, 0).getDate(); d.setDate(Math.min(day, last)); return ymd(d); };
+const nextMonthDay = day => { const n = new Date(); const d = new Date(n.getFullYear(), n.getMonth()+1, 1); const last = new Date(d.getFullYear(), d.getMonth()+1, 0).getDate(); d.setDate(Math.min(day,last)); return ymd(d); };
+
+const toast = msg => { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 2200); };
+
+/* derived */
+const activeClient = c => c.status !== 'Offboarded' && c.status !== 'Paused';
+const bkName = id => S.bookkeepers.get(id)?.name || '';
+const isOpen = t => t.status !== 'Done';
+const assigneeOf = t => t.assigneeId || S.clients.get(t.clientId)?.bookkeeperId || '';
+const overdue = t => isOpen(t) && t.due && t.due < today();
+const openTasksFor = clientId => [...S.tasks.values()].filter(t => t.clientId === clientId && isOpen(t));
+const byName = (a,b) => (a.name||'').localeCompare(b.name||'');
+const bks = (all) => [...S.bookkeepers.values()].filter(b => all || b.active !== false).sort(byName);
+const pillFor = t => overdue(t) ? `<span class="pill od">Overdue</span>` : t.status === 'Waiting on client' ? `<span class="pill wait">Waiting on client</span>` : t.status === 'Ready for review' ? `<span class="pill rev">Ready for review</span>` : t.status === 'Done' ? `<span class="pill done">Done</span>` : `<span class="pill">${esc(t.status)}</span>`;
+
+const bkOptions = (sel, blank) => `<option value="">${esc(blank)}</option>` + bks(false).map(b => `<option value="${esc(b.id)}"${b.id===sel?' selected':''}>${esc(b.name)}</option>`).join('')
+  + (sel && S.bookkeepers.get(sel)?.active === false ? `<option value="${esc(sel)}" selected>${esc(bkName(sel))} (inactive)</option>` : '');
+
+/* writes */
+async function save(col, obj) {
+  if (!db) return toast('Not connected to shared storage');
+  const o = {...obj, updatedAt: Date.now()};
+  try { await db.doc(`${col}/${o.id}`).set(o); }
+  catch (e) { console.error(e); toast('Could not save. You may have view-only access.'); }
+}
+async function remove(col, id) {
+  if (!db) return;
+  try { await db.doc(`${col}/${id}`).delete(); }
+  catch (e) { console.error(e); toast('Could not delete. You may have view-only access.'); }
+}
+
+/* render */
+function renderStats() {
+  const cl = [...S.clients.values()].filter(activeClient);
+  const open = [...S.tasks.values()].filter(isOpen);
+  const un = cl.filter(c => !c.bookkeeperId || !S.bookkeepers.has(c.bookkeeperId)).length;
+  const od = open.filter(overdue).length;
+  $('stats').innerHTML = [
+    ['Active clients', cl.length, false],
+    ['Unassigned', un, un > 0],
+    ['Open tasks', open.length, false],
+    ['Overdue', od, od > 0],
+  ].map(([l,n,h]) => `<div class="stat${h?' hot':''}"><b>${n}</b><span>${l}</span></div>`).join('');
+}
+
+function clientCard(c) {
+  const ot = openTasksFor(c.id), od = ot.filter(overdue).length;
+  const next = ot.filter(t => t.due).sort((a,b) => a.due.localeCompare(b.due))[0];
+  return `<div class="cc">
+    <button type="button" class="link" data-edit-client="${esc(c.id)}">${esc(c.name)}</button>
+    ${c.services ? `<div class="svc">${esc(c.services)}</div>` : ''}
+    <div class="row"><span>${ot.length} open${od ? ` · <b style="color:var(--accInk)">${od} overdue</b>` : ''}${next ? ` · next ${esc(fmt(next.due))}` : ''}</span>
+      ${c.status === 'Onboarding' ? '<span class="pill">Onboarding</span>' : ''}</div>
+    <select class="inline" data-assign="${esc(c.id)}" aria-label="Bookkeeper for ${esc(c.name)}">${bkOptions(c.bookkeeperId, 'Unassigned')}</select>
+  </div>`;
+}
+
+function renderBoard() {
+  const cl = [...S.clients.values()].filter(activeClient).sort(byName);
+  const team = bks(false);
+  const unassigned = cl.filter(c => !c.bookkeeperId || !S.bookkeepers.has(c.bookkeeperId) || S.bookkeepers.get(c.bookkeeperId).active === false);
+  const cols = [];
+  if (unassigned.length || !team.length) cols.push(`<div class="col unassigned"><header><h3>Unassigned</h3><div class="meta">${unassigned.length} clients</div></header>${unassigned.map(clientCard).join('') || '<div class="empty">Nothing waiting.</div>'}</div>`);
+  for (const b of team) {
+    const mine = cl.filter(c => c.bookkeeperId === b.id);
+    const tasks = [...S.tasks.values()].filter(t => isOpen(t) && assigneeOf(t) === b.id);
+    const od = tasks.filter(overdue).length;
+    const cap = Number(b.capacity) || 0;
+    cols.push(`<div class="col"><header><h3>${esc(b.name)}</h3>
+      <div class="meta">${mine.length}${cap ? ` of ${cap}` : ''} clients · ${tasks.length} open tasks${od ? ` · <span class="od">${od} overdue</span>` : ''}</div></header>
+      ${mine.map(clientCard).join('') || '<div class="empty">No clients assigned.</div>'}</div>`);
+  }
+  $('board').innerHTML = cols.join('');
+  if (!team.length) $('board').insertAdjacentHTML('afterbegin', `<div class="notice warn" style="grid-column:1/-1">Add your bookkeepers on the <a href="#team">Team</a> tab, then assign clients here.</div>`);
+}
+
+function renderClients() {
+  const q = $('cq').value.trim().toLowerCase(), bk = $('cbk').value, st = $('cst').value;
+  let cl = [...S.clients.values()].sort(byName);
+  if (st === 'open') cl = cl.filter(c => c.status === 'Active' || c.status === 'Onboarding' || !c.status);
+  else if (st) cl = cl.filter(c => c.status === st);
+  if (bk === '_none') cl = cl.filter(c => !c.bookkeeperId || !S.bookkeepers.has(c.bookkeeperId));
+  else if (bk) cl = cl.filter(c => c.bookkeeperId === bk);
+  if (q) cl = cl.filter(c => [c.name, c.services, c.notes, c.type, bkName(c.bookkeeperId)].join(' ').toLowerCase().includes(q));
+  $('ctable').innerHTML = cl.map(c => {
+    const ot = openTasksFor(c.id), od = ot.filter(overdue).length;
+    const next = ot.filter(t => t.due).sort((a,b) => a.due.localeCompare(b.due))[0];
+    return `<tr><td><button type="button" class="link" data-edit-client="${esc(c.id)}">${esc(c.name)}</button></td>
+      <td>${esc(c.type)}</td><td>${esc(c.services)}</td>
+      <td><select class="inline" data-assign="${esc(c.id)}" aria-label="Bookkeeper for ${esc(c.name)}">${bkOptions(c.bookkeeperId,'Unassigned')}</select></td>
+      <td><a href="#tasks" data-client-tasks="${esc(c.id)}">${ot.length}</a>${od ? ` <span class="pill od">${od} overdue</span>` : ''}</td>
+      <td>${next ? esc(fmt(next.due)) : ''}</td><td>${esc(c.status || 'Active')}</td></tr>`;
+  }).join('') || `<tr><td colspan="7" class="empty">${S.clients.size ? 'No clients match.' : 'No clients yet. Add one, or paste your list.'}</td></tr>`;
+}
+
+function renderTasks() {
+  const bk = $('tbk').value, cid = $('tcl').value, st = $('tst').value;
+  let ts = [...S.tasks.values()];
+  if (st === 'open') ts = ts.filter(isOpen); else if (st) ts = ts.filter(t => t.status === st);
+  if (bk === '_none') ts = ts.filter(t => !assigneeOf(t)); else if (bk) ts = ts.filter(t => assigneeOf(t) === bk);
+  if (cid) ts = ts.filter(t => t.clientId === cid);
+  ts.sort((a,b) => (a.due||'9999').localeCompare(b.due||'9999') || (a.title||'').localeCompare(b.title||''));
+  const t0 = today(), wk = ymd(new Date(Date.now() + 7*864e5));
+  const groups = st === 'Done'
+    ? [['Done', ts, '']]
+    : [['Overdue', ts.filter(overdue), 'od'], ['Due this week', ts.filter(t => !overdue(t) && t.due && t.due <= wk), ''], ['Later', ts.filter(t => t.due && t.due > wk && !overdue(t)), ''], ['No due date', ts.filter(t => !t.due), '']];
+  const statuses = ['Not started','In progress','Waiting on client','Ready for review','Done'];
+  const html = groups.filter(g => g[1].length).map(([name, list, cls]) => `
+    <div class="group"><h3 class="${cls}">${name}</h3><span class="muted small">${list.length}</span></div>
+    <table class="stack"><thead><tr><th>Done</th><th>Task</th><th>Client</th><th>Assignee</th><th>Due</th><th>Status</th></tr></thead><tbody>
+    ${list.map(t => { const c = S.clients.get(t.clientId); return `<tr class="${isOpen(t)?'':'isdone'}">
+      <td><input type="checkbox" data-done="${esc(t.id)}" ${isOpen(t)?'':'checked'} aria-label="Mark ${esc(t.title)} done"></td>
+      <td><button type="button" class="link ttl" data-edit-task="${esc(t.id)}">${esc(t.title)}</button>${t.repeat ? ` <span class="muted small">· ${esc(t.repeat)}</span>` : ''}</td>
+      <td>${c ? `<button type="button" class="link" style="font-weight:400" data-edit-client="${esc(c.id)}">${esc(c.name)}</button>` : '<span class="muted">Deleted client</span>'}</td>
+      <td><select class="inline" data-task-who="${esc(t.id)}" aria-label="Assignee">${`<option value="">${esc(c && bkName(c.bookkeeperId) ? `Client's bookkeeper (${bkName(c.bookkeeperId)})` : "Client's bookkeeper (none)")}</option>` + bks(false).map(b => `<option value="${esc(b.id)}"${b.id===t.assigneeId?' selected':''}>${esc(b.name)}</option>`).join('')}</select></td>
+      <td>${esc(fmt(t.due))} ${overdue(t) ? '<span class="pill od">Overdue</span>' : ''}</td>
+      <td><select class="inline" data-task-status="${esc(t.id)}" aria-label="Status">${statuses.map(s => `<option${s===t.status?' selected':''}>${s}</option>`).join('')}</select></td>
+    </tr>`; }).join('')}</tbody></table>`).join('');
+  $('tlist').innerHTML = html || `<div class="empty">${S.tasks.size ? 'No tasks match these filters.' : 'No tasks yet. Add one, or tick "Create a recurring monthly close task" when you add a client.'}</div>`;
+}
+
+function renderTeam() {
+  const cl = [...S.clients.values()].filter(activeClient);
+  $('team').innerHTML = bks(true).map(b => {
+    const n = cl.filter(c => c.bookkeeperId === b.id).length, cap = Number(b.capacity) || 0;
+    const tasks = [...S.tasks.values()].filter(t => isOpen(t) && assigneeOf(t) === b.id);
+    const od = tasks.filter(overdue).length;
+    const pct = cap ? Math.min(100, Math.round(n / cap * 100)) : 0;
+    return `<div class="col"><h3>${esc(b.name)}${b.active === false ? ' <span class="pill">Inactive</span>' : ''}</h3>
+      <div class="muted small">${esc(b.role || 'Bookkeeper')}${b.email ? ' · ' + esc(b.email) : ''}</div>
+      ${cap ? `<div class="load"><i class="${n > cap ? 'over' : ''}" style="width:${pct}%"></i></div>` : ''}
+      <div class="small">${n} clients${cap ? ` of ${cap}` : ''} · ${tasks.length} open tasks${od ? ` · <b style="color:var(--accInk)">${od} overdue</b>` : ''}</div>
+      <div style="margin-top:10px"><button type="button" data-edit-bk="${esc(b.id)}">Edit</button></div></div>`;
+  }).join('') || `<div class="empty">No one on the team yet. Add your bookkeepers to start assigning clients.</div>`;
+}
+
+function refreshFilters() {
+  const keep = (id, html) => { const el = $(id), v = el.value; el.innerHTML = html; if ([...el.options].some(o => o.value === v)) el.value = v; };
+  const people = bks(true).map(b => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('');
+  keep('cbk', `<option value="">All bookkeepers</option><option value="_none">Unassigned</option>${people}`);
+  keep('tbk', `<option value="">Everyone</option><option value="_none">Unassigned</option>${people}`);
+  keep('tcl', `<option value="">All clients</option>` + [...S.clients.values()].sort(byName).map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join(''));
+}
+
+let raf = 0;
+function render() {
+  cancelAnimationFrame(raf);
+  raf = requestAnimationFrame(() => {
+    const ae = document.activeElement;
+    if (ae && ae.matches('select.inline')) { setTimeout(render, 400); return; } // don't rebuild under an open dropdown
+    refreshFilters(); renderStats();
+    const v = view();
+    if (v === 'assignments') renderBoard();
+    if (v === 'clients') renderClients();
+    if (v === 'tasks') renderTasks();
+    if (v === 'team') renderTeam();
+  });
+}
+
+/* routing */
+const VIEWS = ['assignments','clients','tasks','team'];
+const view = () => { const h = location.hash.slice(1); return VIEWS.includes(h) ? h : 'assignments'; };
+function route() {
+  const v = view();
+  for (const x of VIEWS) $('v-' + x).hidden = x !== v;
+  for (const a of document.querySelectorAll('nav a')) a.toggleAttribute('aria-current', a.getAttribute('href') === '#' + v);
+  render();
+}
+addEventListener('hashchange', route);
+
+/* dialogs */
+let editing = null;
+function openClient(id) {
+  const c = id ? S.clients.get(id) : null; editing = c ? {...c} : null;
+  $('dClientT').textContent = c ? 'Edit client' : 'New client';
+  $('c_name').value = c?.name || ''; $('c_type').value = c?.type || 'Business'; $('c_status').value = c?.status || 'Active';
+  $('c_services').value = c?.services || ''; $('c_freq').value = c?.frequency || 'Monthly'; $('c_soft').value = c?.software || 'QuickBooks Online';
+  $('c_bk').innerHTML = bkOptions(c?.bookkeeperId || '', 'Unassigned');
+  $('c_rev').innerHTML = bkOptions(c?.reviewerId || '', 'None');
+  $('c_notes').value = c?.notes || '';
+  $('c_mkwrap').hidden = !!c; $('c_mk').checked = false;
+  $('c_del').hidden = !c; armDelete($('c_del'), 'Delete client');
+  $('dClient').showModal();
+}
+$('fClient').addEventListener('submit', async e => {
+  e.preventDefault();
+  const isNew = !editing;
+  const c = { ...(editing || { id: uid(), createdAt: Date.now() }),
+    name: $('c_name').value.trim(), type: $('c_type').value, status: $('c_status').value, services: $('c_services').value.trim(),
+    frequency: $('c_freq').value, software: $('c_soft').value, bookkeeperId: $('c_bk').value, reviewerId: $('c_rev').value, notes: $('c_notes').value.trim() };
+  if (!c.name) return;
+  if (!isNew && editing.bookkeeperId !== c.bookkeeperId) c.assignedAt = Date.now();
+  if (isNew && c.bookkeeperId) c.assignedAt = Date.now();
+  $('dClient').close();
+  await save('clients', c);
+  if (isNew && $('c_mk').checked) await save('tasks', { id: uid(), clientId: c.id, title: 'Monthly close', assigneeId: '', due: nextMonthDay(15), repeat: 'Monthly', status: 'Not started', notes: '', createdAt: Date.now() });
+  toast(isNew ? 'Client added' : 'Client saved');
+});
+$('c_del').addEventListener('click', async e => {
+  if (!confirmStep(e.currentTarget)) return;
+  const id = editing.id; $('dClient').close();
+  const open = [...S.tasks.values()].filter(t => t.clientId === id);
+  for (const t of open) await remove('tasks', t.id);
+  await remove('clients', id); toast('Client and its tasks deleted');
+});
+
+const PRESETS = [['Monthly close','Monthly'],['Bank and card reconciliations','Monthly'],['Payroll','Monthly'],['Sales tax filing','Monthly'],['Quarterly 941 and state payroll','Quarterly'],['Board or owner financial report','Monthly'],['1099s','Annual'],['Year-end close','Annual'],['Form 990','Annual']];
+$('presets').innerHTML = PRESETS.map(([t]) => `<button type="button" data-preset="${esc(t)}">${esc(t)}</button>`).join('');
+$('presets').addEventListener('click', e => { const b = e.target.closest('[data-preset]'); if (!b) return; const p = PRESETS.find(x => x[0] === b.dataset.preset); $('t_title').value = p[0]; $('t_rep').value = p[1]; });
+
+function openTask(id, clientId) {
+  const t = id ? S.tasks.get(id) : null; editing = t ? {...t} : null;
+  $('dTaskT').textContent = t ? 'Edit task' : 'New task';
+  $('presets').hidden = !!t;
+  $('t_title').value = t?.title || '';
+  $('t_client').innerHTML = `<option value="">Choose a client</option>` + [...S.clients.values()].filter(c => c.status !== 'Offboarded' || c.id === t?.clientId).sort(byName).map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
+  $('t_client').value = t?.clientId || clientId || '';
+  $('t_who').innerHTML = `<option value="">Client's bookkeeper</option>` + bks(false).map(b => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('');
+  $('t_who').value = t?.assigneeId || '';
+  $('t_due').value = t?.due || ''; $('t_rep').value = t?.repeat || ''; $('t_status').value = t?.status || 'Not started'; $('t_notes').value = t?.notes || '';
+  $('t_del').hidden = !t; armDelete($('t_del'), 'Delete task');
+  $('dTask').showModal();
+}
+$('fTask').addEventListener('submit', async e => {
+  e.preventDefault();
+  const was = editing;
+  const t = { ...(was || { id: uid(), createdAt: Date.now() }), title: $('t_title').value.trim(), clientId: $('t_client').value, assigneeId: $('t_who').value, due: $('t_due').value, repeat: $('t_rep').value, status: $('t_status').value, notes: $('t_notes').value.trim() };
+  if (!t.title || !t.clientId) return;
+  $('dTask').close();
+  await setTask(t, was);
+  toast(was ? 'Task saved' : 'Task added');
+});
+$('t_del').addEventListener('click', async e => { if (!confirmStep(e.currentTarget)) return; const id = editing.id; $('dTask').close(); await remove('tasks', id); toast('Task deleted'); });
+
+/* completing a repeating task schedules the next one */
+const STEP = { Monthly: 1, Quarterly: 3, Annual: 12 };
+async function setTask(t, was) {
+  const completing = t.status === 'Done' && (!was || was.status !== 'Done');
+  if (completing) t.completedAt = Date.now();
+  if (t.status !== 'Done') delete t.completedAt;
+  await save('tasks', t);
+  if (completing && t.repeat && STEP[t.repeat] && !t.spawnedNext) {
+    const base = t.due || today();
+    await save('tasks', { id: uid(), clientId: t.clientId, title: t.title, assigneeId: t.assigneeId || '', due: addMonths(base, STEP[t.repeat]), repeat: t.repeat, status: 'Not started', notes: t.notes || '', createdAt: Date.now() });
+    await save('tasks', { ...t, spawnedNext: true });
+    toast(`Next "${t.title}" scheduled for ${fmt(addMonths(base, STEP[t.repeat]))}`);
+  }
+}
+
+function openBk(id) {
+  const b = id ? S.bookkeepers.get(id) : null; editing = b ? {...b} : null;
+  $('dBkT').textContent = b ? 'Edit team member' : 'New team member';
+  $('b_name').value = b?.name || ''; $('b_role').value = b?.role || 'Bookkeeper'; $('b_cap').value = b?.capacity || ''; $('b_email').value = b?.email || ''; $('b_active').checked = b ? b.active !== false : true;
+  $('b_del').hidden = !b; armDelete($('b_del'), 'Remove');
+  $('dBk').showModal();
+}
+$('fBk').addEventListener('submit', async e => {
+  e.preventDefault();
+  const b = { ...(editing || { id: uid(), createdAt: Date.now() }), name: $('b_name').value.trim(), role: $('b_role').value, capacity: $('b_cap').value ? Number($('b_cap').value) : '', email: $('b_email').value.trim(), active: $('b_active').checked };
+  if (!b.name) return;
+  $('dBk').close(); await save('bookkeepers', b); toast('Team member saved');
+});
+$('b_del').addEventListener('click', async e => {
+  if (!confirmStep(e.currentTarget)) return;
+  const id = editing.id; $('dBk').close();
+  await remove('bookkeepers', id);
+  toast('Removed. Their clients now show as unassigned.');
+});
+
+function openBulk() { $('bulk_txt').value = ''; $('bulk_bk').innerHTML = bkOptions('', 'Unassigned'); $('dBulk').showModal(); }
+$('fBulk').addEventListener('submit', async e => {
+  e.preventDefault();
+  const lines = $('bulk_txt').value.split('\n').map(l => l.trim()).filter(Boolean);
+  const existing = new Set([...S.clients.values()].map(c => c.name.toLowerCase()));
+  const bk = $('bulk_bk').value; let n = 0, skipped = 0;
+  $('dBulk').close();
+  for (const l of lines) {
+    const [name, ...rest] = l.split(/\t|,/);
+    const nm = name.trim(); if (!nm) continue;
+    if (existing.has(nm.toLowerCase())) { skipped++; continue; }
+    existing.add(nm.toLowerCase());
+    await save('clients', { id: uid(), createdAt: Date.now(), name: nm, services: rest.join(',').trim(), type: 'Business', status: 'Active', frequency: 'Monthly', software: 'QuickBooks Online', bookkeeperId: bk, reviewerId: '', notes: '', ...(bk ? { assignedAt: Date.now() } : {}) });
+    n++;
+  }
+  toast(`${n} clients added${skipped ? `, ${skipped} duplicates skipped` : ''}`);
+});
+
+/* two-step delete in place of confirm() */
+function armDelete(btn, label) { btn.dataset.armed = ''; btn.textContent = label; }
+function confirmStep(btn) { if (btn.dataset.armed) return true; btn.dataset.armed = '1'; btn.textContent = 'Click again to confirm'; return false; }
+
+for (const d of document.querySelectorAll('dialog')) d.addEventListener('click', e => { if (e.target.closest('[data-close]')) d.close(); });
+
+/* delegated actions */
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-act],[data-edit-client],[data-edit-task],[data-edit-bk],[data-client-tasks]');
+  if (!t) return;
+  if (t.dataset.act === 'new-client') openClient();
+  else if (t.dataset.act === 'new-task') openTask(null, $('tcl').value);
+  else if (t.dataset.act === 'new-bk') openBk();
+  else if (t.dataset.act === 'bulk') openBulk();
+  else if (t.dataset.editClient) openClient(t.dataset.editClient);
+  else if (t.dataset.editTask) openTask(t.dataset.editTask);
+  else if (t.dataset.editBk) openBk(t.dataset.editBk);
+  else if (t.dataset.clientTasks) { $('tcl').value = t.dataset.clientTasks; }
+});
+document.addEventListener('change', async e => {
+  const el = e.target;
+  if (el.dataset.assign) {
+    const c = S.clients.get(el.dataset.assign); if (!c) return;
+    el.blur();
+    await save('clients', { ...c, bookkeeperId: el.value, assignedAt: Date.now() });
+    toast(`${c.name} → ${bkName(el.value) || 'Unassigned'}`);
+  } else if (el.dataset.taskWho) {
+    const t = S.tasks.get(el.dataset.taskWho); el.blur(); if (t) await save('tasks', { ...t, assigneeId: el.value });
+  } else if (el.dataset.taskStatus) {
+    const t = S.tasks.get(el.dataset.taskStatus); el.blur(); if (t) await setTask({ ...t, status: el.value }, t);
+  } else if (el.dataset.done) {
+    const t = S.tasks.get(el.dataset.done); if (t) await setTask({ ...t, status: el.checked ? 'Done' : 'Not started' }, t);
+  } else if (['cbk','cst','tbk','tcl','tst'].includes(el.id)) render();
+});
+$('cq').addEventListener('input', render);
+
+route();
+
+/* connect */
+(async () => {
+  const st = $('status');
+  const timer = setTimeout(() => { if (S.loaded.size < 3) { st.className = 'notice warn'; st.textContent = 'Still connecting to shared storage. If this persists, open the page on claude.ai while signed in.'; } }, 10000);
+  db = await window.claude?.use?.('db');
+  if (!db) { clearTimeout(timer); st.className = 'notice warn'; st.textContent = 'Shared storage is not available in this view. Open the page on claude.ai while signed in to see and edit firm data.'; return; }
+  for (const col of ['bookkeepers','clients','tasks']) {
+    db.collection(col).onSnapshot(snap => {
+      const m = S[col]; m.clear();
+      for (const d of snap.docs) { const v = d.data(); if (v && v.id) m.set(v.id, v); }
+      if (!snap.metadata?.fromCache) S.loaded.add(col);
+      if (S.loaded.size === 3) { clearTimeout(timer); st.hidden = true; }
+      render();
+    }, err => { clearTimeout(timer); console.error(err); st.className = 'notice warn'; st.textContent = 'Could not load shared data. You may not have access to this page\'s data.'; });
+  }
+})();
+}
+</script>
+</body>
+</html>
