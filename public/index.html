@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Forest City CPA work board</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Sofia+Sans+Condensed:wght@700;800&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- Sign in, create account, reset password -->
+<section id="authView" class="auth" hidden>
+  <div class="side">
+    <div>
+      <div class="mark">Forest City CPA</div>
+      <h2 style="margin-top:14px">Work board</h2>
+    </div>
+    <p>Clients, their recurring work, and who owns it. For Forest City CPA staff.</p>
+  </div>
+  <div class="panel">
+    <form id="fSignIn" novalidate>
+      <h2>Sign in</h2>
+      <label>Email<input id="si_email" type="email" autocomplete="username" required></label>
+      <label>Password<input id="si_pass" type="password" autocomplete="current-password" required></label>
+      <div class="err" id="si_err" role="alert"></div>
+      <button class="pri" id="si_btn">Sign in</button>
+      <div class="alt"><button type="button" class="link" data-auth="signup">Create an account</button><button type="button" class="link" data-auth="forgot">Forgot password?</button></div>
+    </form>
+
+    <form id="fSignUp" novalidate hidden>
+      <h2>Create an account</h2>
+      <p class="muted small" style="margin:0">An admin approves new accounts before they can see firm data.</p>
+      <label>Your name<input id="su_name" autocomplete="name" required></label>
+      <label>Email<input id="su_email" type="email" autocomplete="username" required></label>
+      <label>Password<input id="su_pass" type="password" autocomplete="new-password" minlength="10" required></label>
+      <p class="muted small" style="margin:0">At least 10 characters.</p>
+      <div class="err" id="su_err" role="alert"></div>
+      <div class="ok" id="su_ok" role="status"></div>
+      <button class="pri" id="su_btn">Create account</button>
+      <div class="alt"><button type="button" class="link" data-auth="signin">Back to sign in</button></div>
+    </form>
+
+    <form id="fForgot" novalidate hidden>
+      <h2>Reset your password</h2>
+      <label>Email<input id="fp_email" type="email" autocomplete="username" required></label>
+      <div class="err" id="fp_err" role="alert"></div>
+      <div class="ok" id="fp_ok" role="status"></div>
+      <button class="pri" id="fp_btn">Email me a reset link</button>
+      <div class="alt"><button type="button" class="link" data-auth="signin">Back to sign in</button></div>
+    </form>
+
+    <form id="fNewPass" novalidate hidden>
+      <h2>Set a new password</h2>
+      <label>New password<input id="np_pass" type="password" autocomplete="new-password" minlength="10" required></label>
+      <p class="muted small" style="margin:0">At least 10 characters.</p>
+      <div class="err" id="np_err" role="alert"></div>
+      <button class="pri" id="np_btn">Save password</button>
+    </form>
+
+    <div id="pending" hidden style="width:min(400px,100%);display:grid;gap:14px">
+      <h2>Waiting for approval</h2>
+      <p>You're signed in as <b id="pendingEmail"></b>. An admin needs to approve your account before you can see firm data. Ask Matt to approve you, then refresh this page.</p>
+      <div class="btns"><button type="button" id="pendingRefresh">Refresh</button><button type="button" data-signout>Sign out</button></div>
+    </div>
+
+    <div id="setup" hidden style="width:min(480px,100%)">
+      <h2>Almost ready</h2>
+      <p>This copy of the work board isn't connected to its database yet. Fill in <code>config.js</code> with your Supabase project URL and anon key, as described in the README.</p>
+    </div>
+  </div>
+</section>
+
+<!-- The app -->
+<div id="appView" hidden>
+<header class="top-band">
+  <div class="wrap">
+    <div class="who"><span id="meEmail"></span><button type="button" data-signout>Sign out</button></div>
+    <div class="top">
+      <div>
+        <h1>Forest City CPA work board</h1>
+        <p>Clients, their recurring work, and who owns it.</p>
+      </div>
+      <div class="stats" id="stats"></div>
+    </div>
+    <nav id="nav">
+      <a href="#assignments">Assignments</a>
+      <a href="#clients">Clients</a>
+      <a href="#tasks">Tasks</a>
+      <a href="#team">Team</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <div id="status" class="notice" hidden></div>
+
+  <section id="v-assignments" hidden>
+    <div class="bar">
+      <h2 class="grow">Who has which client</h2>
+      <button class="pri" data-act="new-client">Add client</button>
+    </div>
+    <p class="muted small">Reassign a client with the dropdown on its card. Tasks without their own assignee follow the client's bookkeeper. Every change is recorded in the client's history.</p>
+    <div class="board" id="board"></div>
+  </section>
+
+  <section id="v-clients" hidden>
+    <div class="bar">
+      <h2 class="grow">Clients</h2>
+      <button data-act="bulk">Paste a list</button>
+      <button class="pri" data-act="new-client">Add client</button>
+    </div>
+    <div class="bar">
+      <input id="cq" class="grow" type="search" placeholder="Search clients, services, notes" aria-label="Search clients">
+      <select id="cbk" aria-label="Filter by bookkeeper"></select>
+      <select id="cst" aria-label="Filter by status">
+        <option value="">All statuses</option>
+        <option value="open" selected>Active and onboarding</option>
+        <option>Active</option><option>Onboarding</option><option>Paused</option><option>Offboarded</option>
+      </select>
+    </div>
+    <table class="stack">
+      <thead><tr><th>Client</th><th>Type</th><th>Services</th><th>Bookkeeper</th><th>Open tasks</th><th>Next due</th><th>Status</th></tr></thead>
+      <tbody id="ctable"></tbody>
+    </table>
+  </section>
+
+  <section id="v-tasks" hidden>
+    <div class="bar">
+      <h2 class="grow">Tasks</h2>
+      <button class="pri" data-act="new-task">Add task</button>
+    </div>
+    <div class="bar">
+      <select id="tbk" aria-label="Filter by assignee"></select>
+      <select id="tcl" aria-label="Filter by client"></select>
+      <select id="tst" aria-label="Filter by status">
+        <option value="open" selected>All open</option>
+        <option>Not started</option><option>In progress</option><option>Waiting on client</option><option>Ready for review</option>
+        <option value="Done">Done</option>
+      </select>
+    </div>
+    <div id="tlist"></div>
+  </section>
+
+  <section id="v-team" hidden>
+    <div class="bar">
+      <h2 class="grow">Team</h2>
+      <button class="pri" data-act="new-bk" data-admin>Add team member</button>
+    </div>
+    <p class="muted small">Capacity is the most clients you want a person to carry. The bar turns red past it. A team member whose email matches a login gets a "My work" filter on the Tasks tab.</p>
+    <div class="team" id="team"></div>
+
+    <div class="logins" data-admin>
+      <h2>Logins</h2>
+      <p class="muted small">Everyone who has created an account. New accounts can't see anything until you approve them.</p>
+      <table class="stack">
+        <thead><tr><th>Name</th><th>Email</th><th>Access</th><th>Created</th><th>Actions</th></tr></thead>
+        <tbody id="logins"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+</div>
+
+<dialog id="dClient"><form method="dialog" id="fClient">
+  <h2 id="dClientT">Client</h2>
+  <label>Client name<input id="c_name" required></label>
+  <div class="f2">
+    <label>Type<select id="c_type"><option>Business</option><option>Nonprofit</option><option>Church or synagogue</option><option>Individual</option><option>Other</option></select></label>
+    <label>Status<select id="c_status"><option>Active</option><option>Onboarding</option><option>Paused</option><option>Offboarded</option></select></label>
+  </div>
+  <label>Services<input id="c_services" placeholder="Monthly bookkeeping, payroll, 990"></label>
+  <div class="f2">
+    <label>Frequency<select id="c_freq"><option>Monthly</option><option>Quarterly</option><option>Annual</option><option>As needed</option></select></label>
+    <label>Software<select id="c_soft"><option>QuickBooks Online</option><option>Xero</option><option>Other</option><option>None</option></select></label>
+  </div>
+  <div class="f2">
+    <label>Bookkeeper<select id="c_bk"></select></label>
+    <label>Reviewer<select id="c_rev"></select></label>
+  </div>
+  <label>Notes<textarea id="c_notes" placeholder="Contacts, quirks, where files live"></textarea></label>
+  <label class="chk" id="c_mkwrap"><input type="checkbox" id="c_mk"> Create a recurring monthly close task</label>
+  <div class="history" id="c_hist" hidden></div>
+  <div class="err" id="c_err" role="alert"></div>
+  <div class="actions">
+    <button type="button" class="danger" id="c_del">Delete client</button>
+    <div><button type="button" data-close>Cancel</button><button class="pri">Save</button></div>
+  </div>
+</form></dialog>
+
+<dialog id="dTask"><form method="dialog" id="fTask">
+  <h2 id="dTaskT">Task</h2>
+  <div class="presets" id="presets"></div>
+  <label>Task<input id="t_title" required></label>
+  <label>Client<select id="t_client" required></select></label>
+  <div class="f2">
+    <label>Assignee<select id="t_who"></select></label>
+    <label>Due date<input id="t_due" type="date"></label>
+  </div>
+  <div class="f2">
+    <label>Repeats<select id="t_rep"><option value="">Does not repeat</option><option>Monthly</option><option>Quarterly</option><option>Annual</option></select></label>
+    <label>Status<select id="t_status"><option>Not started</option><option>In progress</option><option>Waiting on client</option><option>Ready for review</option><option>Done</option></select></label>
+  </div>
+  <label>Notes<textarea id="t_notes"></textarea></label>
+  <div class="err" id="t_err" role="alert"></div>
+  <div class="actions">
+    <button type="button" class="danger" id="t_del">Delete task</button>
+    <div><button type="button" data-close>Cancel</button><button class="pri">Save</button></div>
+  </div>
+</form></dialog>
+
+<dialog id="dBk"><form method="dialog" id="fBk">
+  <h2 id="dBkT">Team member</h2>
+  <label>Name<input id="b_name" required></label>
+  <div class="f2">
+    <label>Role<select id="b_role"><option>Bookkeeper</option><option>Senior bookkeeper</option><option>Reviewer</option><option>Partner</option></select></label>
+    <label>Client capacity<input id="b_cap" type="number" min="0" step="1" placeholder="e.g. 12"></label>
+  </div>
+  <label>Email<input id="b_email" type="email"></label>
+  <label class="chk"><input type="checkbox" id="b_active" checked> Active</label>
+  <p class="muted small" style="margin:0">To take someone off the board but keep their history, untick Active instead of removing them.</p>
+  <div class="err" id="b_err" role="alert"></div>
+  <div class="actions">
+    <button type="button" class="danger" id="b_del">Remove</button>
+    <div><button type="button" data-close>Cancel</button><button class="pri">Save</button></div>
+  </div>
+</form></dialog>
+
+<dialog id="dBulk"><form method="dialog" id="fBulk">
+  <h2>Paste a client list</h2>
+  <p class="muted small" style="margin:0">One client per line. Optional: add a tab or comma, then services. Example: <code>Seascape LLC, Monthly bookkeeping</code></p>
+  <textarea id="bulk_txt" style="min-height:200px"></textarea>
+  <label>Assign all to<select id="bulk_bk"></select></label>
+  <div class="err" id="bulk_err" role="alert"></div>
+  <div class="actions"><span></span><div><button type="button" data-close>Cancel</button><button class="pri">Add clients</button></div></div>
+</form></dialog>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script src="vendor/supabase-2.119.2.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
