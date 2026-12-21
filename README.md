@@ -43,12 +43,13 @@ Anyone can create an account, but new accounts see nothing until an admin approv
 ### 2. Configure logins
 1. **Authentication > Sign In / Providers > Email:** keep **Confirm email** on. Set the minimum password length to 10.
 2. **Authentication > Emails > SMTP Settings:** connect a real email sender (for example Resend, Postmark, or your Google Workspace or Microsoft 365 account). Supabase's built-in sender only delivers to members of your Supabase organization and is heavily rate limited, so without this, staff won't get confirmation or password-reset emails.
-3. After step 3 below, go to **Authentication > URL Configuration**. Set **Site URL** to the app's web address and add the same address under **Redirect URLs**.
+3. After step 3 below, go to **Authentication > URL Configuration**. Set **Site URL** to the app's web address and add the same address followed by `/**` under **Redirect URLs**.
 
 ### 3. Put the app online
 1. Edit `public/config.js` and paste in the Project URL and key from step 1. The key is designed to be public: the database's access rules protect the data.
-2. In Netlify, choose **Add new site > Import an existing project**, connect this GitHub repository, and deploy. Leave the build command empty. `netlify.toml` already points Netlify at `public/`.
-3. Optional: add a custom domain such as `work.forestcitycpa.com` under **Domain management**, then update the Site URL from step 2.3.
+2. In Netlify, choose **Add new project > Import an existing project**, connect this GitHub repository, and deploy. Leave the build command empty. `netlify.toml` already points Netlify at `public/`.
+3. In Netlify, open **Project configuration > Access & security** and make sure visitor or password protection is off. Otherwise staff are sent to a Netlify login before they reach the app's own sign-in.
+4. Optional: add a custom domain such as `work.forestcitycpa.com` under **Domain management**, then update the Site URL from step 2.3.
 
 ### 4. Make yourself the first admin
 1. Open the app, choose **Create an account**, and confirm your email.
