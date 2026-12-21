@@ -5,7 +5,7 @@ An internal web app for tracking clients, their recurring tasks, and which bookk
 ## What it does
 
 - **Client groups:** every client is in **Main** or **Tax Work Only**, with optional subgroups inside each that admins manage on the Team tab. The switch at the top right (All, Main, Tax Work Only) limits every tab and the header counts to one group, and each browser remembers the last choice.
-- **Assignments:** one column per active bookkeeper plus an Unassigned column. Reassign a client from its card.
+- **Assignments:** one column per active bookkeeper plus an Unassigned column. Reassign a client from its card. Tax Work Only clients without a bookkeeper sit in their own column and are not counted as unassigned.
 - **Clients:** a searchable list with bookkeeper, open tasks and next due date. You can paste in a whole list of clients at once.
 - **Tasks:** grouped into overdue, due this week and later, with templates for common work (monthly close, payroll, 941s, 1099s, Form 990). When a repeating task (monthly, quarterly, annual) is marked done, the database schedules the next one.
 - **Team:** each person's role, client capacity and current load. Admins also approve new logins here.

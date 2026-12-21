@@ -47,7 +47,10 @@ const subsOf = g => [...S.subgroups.values()].filter(x => x.client_group === g).
 const subName = id => S.subgroups.get(id)?.name || '';
 const groupLabel = c => (c.client_group || 'Main') + (subName(c.subgroup_id) ? ' \u00b7 ' + subName(c.subgroup_id) : '');
 const subOptions = (g, sel, blank) => `<option value="">${esc(blank)}</option>` + subsOf(g).map(x => `<option value="${esc(x.id)}"${x.id === sel ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
-const unassignedClient = c => !c.bookkeeper_id || !S.bookkeepers.has(c.bookkeeper_id) || !S.bookkeepers.get(c.bookkeeper_id).active;
+const noBookkeeper = c => !c.bookkeeper_id || !S.bookkeepers.has(c.bookkeeper_id) || !S.bookkeepers.get(c.bookkeeper_id).active;
+// Tax Work Only clients don't need a bookkeeper, so they never count as unassigned.
+const needsBookkeeper = c => (c.client_group || 'Main') !== 'Tax Work Only';
+const unassignedClient = c => needsBookkeeper(c) && noBookkeeper(c);
 
 const bkOptions = (sel, blank) => `<option value="">${esc(blank)}</option>` + bks(false).map(b => `<option value="${esc(b.id)}"${b.id === sel ? ' selected' : ''}>${esc(b.name)}</option>`).join('')
   + (sel && S.bookkeepers.has(sel) && !S.bookkeepers.get(sel).active ? `<option value="${esc(sel)}" selected>${esc(bkName(sel))} (inactive)</option>` : '');
@@ -116,9 +119,10 @@ function clientCard(c) {
 function renderBoard() {
   const all = [...S.clients.values()].filter(activeClient);
   const cl = all.filter(inGroup).sort(byName);
-  const team = bks(false), unassigned = cl.filter(unassignedClient);
+  const team = bks(false), unassigned = cl.filter(unassignedClient), taxOnly = cl.filter(c => !needsBookkeeper(c) && noBookkeeper(c));
   const cols = [];
   if (unassigned.length || !team.length) cols.push(`<div class="col unassigned"><div class="head"><h3>Unassigned</h3><div class="meta">${unassigned.length} clients</div></div>${unassigned.map(clientCard).join('') || '<div class="empty">Nothing waiting.</div>'}</div>`);
+  if (taxOnly.length) cols.push(`<div class="col"><div class="head"><h3>Tax Work Only, no bookkeeper</h3><div class="meta">${taxOnly.length} ${taxOnly.length === 1 ? 'client' : 'clients'} · not counted as unassigned</div></div>${taxOnly.map(clientCard).join('')}</div>`);
   for (const b of team) {
     const mine = cl.filter(c => c.bookkeeper_id === b.id), total = all.filter(c => c.bookkeeper_id === b.id).length;
     const tasks = [...S.tasks.values()].filter(t => isOpen(t) && assigneeOf(t) === b.id && inGroup(S.clients.get(t.client_id))), od = tasks.filter(overdue).length;
