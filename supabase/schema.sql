@@ -75,6 +75,34 @@ create table if not exists public.clients (
 );
 create index if not exists clients_bookkeeper_idx on public.clients (bookkeeper_id);
 
+-- Client groups. Every client is in one of two top-level groups, Main or
+-- Tax Work Only, and optionally in a subgroup inside it. Admins manage the
+-- subgroup list on the Team tab.
+create table if not exists public.subgroups (
+  id            uuid primary key default gen_random_uuid(),
+  client_group  text not null check (client_group in ('Main','Tax Work Only')),
+  name          text not null check (length(trim(name)) > 0),
+  created_at    timestamptz not null default now(),
+  unique (id, client_group)
+);
+create unique index if not exists subgroups_name_idx on public.subgroups (client_group, lower(name));
+
+alter table public.clients add column if not exists client_group text not null default 'Main';
+alter table public.clients add column if not exists subgroup_id uuid;
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'clients_group_check') then
+    alter table public.clients add constraint clients_group_check check (client_group in ('Main','Tax Work Only'));
+  end if;
+  -- A client's subgroup must belong to the client's group. Deleting a subgroup
+  -- leaves its clients in the group with no subgroup.
+  if not exists (select 1 from pg_constraint where conname = 'clients_subgroup_fk') then
+    alter table public.clients add constraint clients_subgroup_fk foreign key (subgroup_id, client_group)
+      references public.subgroups (id, client_group) on delete set null (subgroup_id);
+  end if;
+end $$;
+create index if not exists clients_group_idx on public.clients (client_group, subgroup_id);
+
 create table if not exists public.tasks (
   id            uuid primary key default gen_random_uuid(),
   client_id     uuid not null references public.clients on delete cascade,
@@ -214,6 +242,7 @@ alter table public.bookkeepers    enable row level security;
 alter table public.clients        enable row level security;
 alter table public.tasks          enable row level security;
 alter table public.assignment_log enable row level security;
+alter table public.subgroups      enable row level security;
 
 -- profiles: you see your own row; approved staff see everyone; only admins change them.
 drop policy if exists profiles_read on public.profiles;
@@ -231,6 +260,13 @@ drop policy if exists bk_read on public.bookkeepers;
 create policy bk_read on public.bookkeepers for select to authenticated using (public.is_staff());
 drop policy if exists bk_write on public.bookkeepers;
 create policy bk_write on public.bookkeepers for all to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+
+-- subgroups: staff read; admins add, rename, remove.
+drop policy if exists sub_read on public.subgroups;
+create policy sub_read on public.subgroups for select to authenticated using (public.is_staff());
+drop policy if exists sub_write on public.subgroups;
+create policy sub_write on public.subgroups for all to authenticated
   using (public.is_admin()) with check (public.is_admin());
 
 -- clients: staff read, add, edit (including reassigning); only admins delete.
@@ -256,13 +292,13 @@ create policy log_read on public.assignment_log for select to authenticated usin
 -- Table permissions. Newer Supabase projects don't grant these automatically.
 -- Signed-in users get table access here; the rules above still decide which rows.
 grant usage on schema public to authenticated;
-grant select, insert, update, delete on public.bookkeepers, public.clients, public.tasks to authenticated;
+grant select, insert, update, delete on public.bookkeepers, public.clients, public.tasks, public.subgroups to authenticated;
 grant select, update, delete on public.profiles to authenticated;
 grant select on public.assignment_log to authenticated;
 grant execute on function public.is_staff(), public.is_admin() to authenticated;
 
 -- Nothing for anonymous visitors.
-revoke all on public.profiles, public.bookkeepers, public.clients, public.tasks, public.assignment_log from anon;
+revoke all on public.profiles, public.bookkeepers, public.clients, public.tasks, public.assignment_log, public.subgroups from anon;
 
 -- ---------------------------------------------------------------------------
 -- Live updates: everyone's screen refreshes when someone else makes a change.
@@ -270,7 +306,7 @@ revoke all on public.profiles, public.bookkeepers, public.clients, public.tasks,
 do $$
 declare t text;
 begin
-  foreach t in array array['bookkeepers','clients','tasks','profiles'] loop
+  foreach t in array array['bookkeepers','clients','tasks','profiles','subgroups'] loop
     if not exists (select 1 from pg_publication_tables
                    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
       execute format('alter publication supabase_realtime add table public.%I', t);

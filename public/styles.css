@@ -22,6 +22,9 @@ nav{display:flex;gap:4px;margin-top:18px;overflow-x:auto}
 nav a{color:#ddd;text-decoration:none;padding:12px 16px;font-weight:600;border-radius:8px 8px 0 0;white-space:nowrap}
 nav a[aria-current]{background:var(--bg);color:var(--ink)}
 main{padding:24px 0 60px}
+.seg{margin-inline-start:auto;display:flex;gap:2px;align-self:center;background:#2a2a2a;border-radius:8px;padding:3px}
+.seg button{min-height:34px;padding:0 12px;font-size:14px;background:transparent;border:0;color:#ddd;white-space:nowrap}
+.seg button[aria-pressed=true]{background:var(--acc);color:#fff}
 
 /* controls */
 .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:18px}
@@ -67,6 +70,12 @@ a{color:inherit}
 .cc .row{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:space-between;font-size:13px}
 .pill{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--line)}
 .pill.od{background:var(--acc);color:#fff}
+.pill.tax{background:#111;color:#fff}
+.pill.sub{background:transparent;border:1px solid var(--line)}
+.cc .tags{display:flex;flex-wrap:wrap;gap:4px}
+.subs{list-style:none;margin:10px 0;padding:0;display:grid;gap:6px}
+.subs li{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.subs button{min-height:32px;font-size:13px;padding:0 10px}
 .empty{font-size:14px;color:var(--mut);padding:8px 2px}
 
 /* tables */
@@ -106,3 +115,4 @@ label.chk{display:flex;gap:10px;align-items:center}
 @media(prefers-reduced-motion:reduce){.toast{transition:none}}
 
 @media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--mut);font-size:13px}.stack td:empty{display:none}}
+@media(max-width:700px){nav{flex-wrap:wrap}.seg{order:-1;margin:0 0 10px;width:100%}.seg button{flex:1}nav a{padding:10px 10px}}

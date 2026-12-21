@@ -14,7 +14,7 @@ const cfg = window.FC_CONFIG || {};
 const configured = cfg.supabaseUrl && !/YOUR-/.test(cfg.supabaseUrl) && cfg.supabaseAnonKey && !/YOUR-/.test(cfg.supabaseAnonKey);
 
 /* ------------------------------------------------------------------ state */
-const S = { clients: new Map(), tasks: new Map(), bookkeepers: new Map(), profiles: new Map(), me: null, profile: null };
+const S = { clients: new Map(), tasks: new Map(), bookkeepers: new Map(), profiles: new Map(), subgroups: new Map(), me: null, profile: null };
 let sb = null, channel = null;
 
 /* ------------------------------------------------------------------ dates (local, YYYY-MM-DD) */
@@ -39,6 +39,14 @@ const openTasksFor = id => [...S.tasks.values()].filter(t => t.client_id === id 
 const byName = (a, b) => (a.name || '').localeCompare(b.name || '');
 const bks = all => [...S.bookkeepers.values()].filter(b => all || b.active).sort(byName);
 const myBookkeeper = () => { const e = (S.me?.email || '').toLowerCase(); return e ? [...S.bookkeepers.values()].find(b => (b.email || '').toLowerCase() === e) : null; };
+// Client groups. The switch in the header limits every tab to one group.
+const GROUPS = ['Main', 'Tax Work Only'];
+let group = GROUPS.includes(localStorage.getItem('fc_group')) ? localStorage.getItem('fc_group') : '';
+const inGroup = c => !!c && (!group || (c.client_group || 'Main') === group);
+const subsOf = g => [...S.subgroups.values()].filter(x => x.client_group === g).sort(byName);
+const subName = id => S.subgroups.get(id)?.name || '';
+const groupLabel = c => (c.client_group || 'Main') + (subName(c.subgroup_id) ? ' \u00b7 ' + subName(c.subgroup_id) : '');
+const subOptions = (g, sel, blank) => `<option value="">${esc(blank)}</option>` + subsOf(g).map(x => `<option value="${esc(x.id)}"${x.id === sel ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
 const unassignedClient = c => !c.bookkeeper_id || !S.bookkeepers.has(c.bookkeeper_id) || !S.bookkeepers.get(c.bookkeeper_id).active;
 
 const bkOptions = (sel, blank) => `<option value="">${esc(blank)}</option>` + bks(false).map(b => `<option value="${esc(b.id)}"${b.id === sel ? ' selected' : ''}>${esc(b.name)}</option>`).join('')
@@ -46,16 +54,17 @@ const bkOptions = (sel, blank) => `<option value="">${esc(blank)}</option>` + bk
 
 /* ------------------------------------------------------------------ data */
 async function loadAll() {
-  const [c, t, b, p] = await Promise.all([
+  const [c, t, b, p, g] = await Promise.all([
     sb.from('clients').select('*'),
     sb.from('tasks').select('*'),
     sb.from('bookkeepers').select('*'),
     sb.from('profiles').select('*'),
+    sb.from('subgroups').select('*'),
   ]);
-  const err = c.error || t.error || b.error || p.error;
+  const err = c.error || t.error || b.error || p.error || g.error;
   if (err) { showStatus('Could not load firm data: ' + err.message, true); return; }
   const fill = (m, rows) => { m.clear(); for (const r of rows || []) m.set(r.id, r); };
-  fill(S.clients, c.data); fill(S.tasks, t.data); fill(S.bookkeepers, b.data); fill(S.profiles, p.data);
+  fill(S.clients, c.data); fill(S.tasks, t.data); fill(S.bookkeepers, b.data); fill(S.profiles, p.data); fill(S.subgroups, g.data);
   S.profile = S.profiles.get(S.me.id) || S.profile;
   if (!S.profile?.is_active) { entered = ''; $('pendingEmail').textContent = S.me.email; showAuth('pending'); return; }
   $('status').hidden = true;
@@ -83,10 +92,10 @@ function showStatus(msg, warn) { const s = $('status'); s.hidden = false; s.clas
 
 /* ------------------------------------------------------------------ render */
 function renderStats() {
-  const cl = [...S.clients.values()].filter(activeClient);
-  const open = [...S.tasks.values()].filter(isOpen);
+  const cl = [...S.clients.values()].filter(c => activeClient(c) && inGroup(c));
+  const open = [...S.tasks.values()].filter(t => isOpen(t) && inGroup(S.clients.get(t.client_id)));
   const un = cl.filter(unassignedClient).length, od = open.filter(overdue).length;
-  $('stats').innerHTML = [['Active clients', cl.length, false], ['Unassigned', un, un > 0], ['Open tasks', open.length, false], ['Overdue', od, od > 0]]
+  $('stats').innerHTML = [[group ? `${group} clients` : 'Active clients', cl.length, false], ['Unassigned', un, un > 0], ['Open tasks', open.length, false], ['Overdue', od, od > 0]]
     .map(([l, n, h]) => `<div class="stat${h ? ' hot' : ''}"><b>${n}</b><span>${l}</span></div>`).join('');
 }
 
@@ -97,6 +106,7 @@ function clientCard(c) {
   return `<div class="cc">
     <button type="button" class="link" data-edit-client="${esc(c.id)}">${esc(c.name)}</button>
     ${c.services ? `<div class="svc">${esc(c.services)}</div>` : ''}
+    ${!group || c.subgroup_id ? `<div class="tags">${!group ? `<span class="pill${c.client_group === 'Tax Work Only' ? ' tax' : ''}">${esc(c.client_group || 'Main')}</span>` : ''}${c.subgroup_id ? `<span class="pill sub">${esc(subName(c.subgroup_id))}</span>` : ''}</div>` : ''}
     <div class="row"><span>${ot.length} open${od ? ` · <b style="color:var(--accInk)">${od} overdue</b>` : ''}${next ? ` · next ${esc(fmt(next.due))}` : ''}</span>
       ${c.status === 'Onboarding' ? '<span class="pill">Onboarding</span>' : ''}</div>
     <select class="inline" data-assign="${esc(c.id)}" aria-label="Bookkeeper for ${esc(c.name)}">${bkOptions(c.bookkeeper_id, 'Unassigned')}</select>
@@ -104,37 +114,40 @@ function clientCard(c) {
 }
 
 function renderBoard() {
-  const cl = [...S.clients.values()].filter(activeClient).sort(byName);
+  const all = [...S.clients.values()].filter(activeClient);
+  const cl = all.filter(inGroup).sort(byName);
   const team = bks(false), unassigned = cl.filter(unassignedClient);
   const cols = [];
   if (unassigned.length || !team.length) cols.push(`<div class="col unassigned"><div class="head"><h3>Unassigned</h3><div class="meta">${unassigned.length} clients</div></div>${unassigned.map(clientCard).join('') || '<div class="empty">Nothing waiting.</div>'}</div>`);
   for (const b of team) {
-    const mine = cl.filter(c => c.bookkeeper_id === b.id);
-    const tasks = [...S.tasks.values()].filter(t => isOpen(t) && assigneeOf(t) === b.id), od = tasks.filter(overdue).length;
+    const mine = cl.filter(c => c.bookkeeper_id === b.id), total = all.filter(c => c.bookkeeper_id === b.id).length;
+    const tasks = [...S.tasks.values()].filter(t => isOpen(t) && assigneeOf(t) === b.id && inGroup(S.clients.get(t.client_id))), od = tasks.filter(overdue).length;
     const cap = Number(b.capacity) || 0;
     cols.push(`<div class="col"><div class="head"><h3>${esc(b.name)}</h3>
-      <div class="meta">${mine.length}${cap ? ` of ${cap}` : ''} clients · ${tasks.length} open tasks${od ? ` · <span class="od">${od} overdue</span>` : ''}</div></div>
+      <div class="meta">${group ? `${mine.length} ${esc(group)} · ` : ''}${total}${cap ? ` of ${cap}` : ''} clients in all · ${tasks.length} open tasks${od ? ` · <span class="od">${od} overdue</span>` : ''}</div></div>
       ${mine.map(clientCard).join('') || '<div class="empty">No clients assigned.</div>'}</div>`);
   }
   $('board').innerHTML = (team.length ? '' : `<div class="notice warn" style="grid-column:1/-1">${isAdmin() ? 'Add your bookkeepers on the <a href="#team">Team</a> tab, then assign clients here.' : 'No team members yet. An admin adds them on the Team tab.'}</div>`) + cols.join('');
 }
 
 function renderClients() {
-  const q = $('cq').value.trim().toLowerCase(), bk = $('cbk').value, st = $('cst').value;
-  let cl = [...S.clients.values()].sort(byName);
+  const q = $('cq').value.trim().toLowerCase(), bk = $('cbk').value, st = $('cst').value, sg = $('csg').value;
+  const order = c => GROUPS.indexOf(c.client_group || 'Main') + ':' + (subName(c.subgroup_id) || '\uffff').toLowerCase();
+  let cl = [...S.clients.values()].filter(inGroup).sort((a, b) => order(a).localeCompare(order(b)) || byName(a, b));
+  if (sg === '_none') cl = cl.filter(c => !c.subgroup_id); else if (sg) cl = cl.filter(c => c.subgroup_id === sg);
   if (st === 'open') cl = cl.filter(c => c.status === 'Active' || c.status === 'Onboarding');
   else if (st) cl = cl.filter(c => c.status === st);
   if (bk === '_none') cl = cl.filter(unassignedClient);
   else if (bk) cl = cl.filter(c => c.bookkeeper_id === bk);
-  if (q) cl = cl.filter(c => [c.name, c.services, c.notes, c.type, bkName(c.bookkeeper_id)].join(' ').toLowerCase().includes(q));
+  if (q) cl = cl.filter(c => [c.name, c.services, c.notes, c.type, bkName(c.bookkeeper_id), groupLabel(c)].join(' ').toLowerCase().includes(q));
   $('ctable').innerHTML = cl.map(c => {
     const ot = openTasksFor(c.id), od = ot.filter(overdue).length, next = nextDue(ot);
     return `<tr><td><button type="button" class="link" data-edit-client="${esc(c.id)}">${esc(c.name)}</button></td>
-      <td>${esc(c.type)}</td><td>${esc(c.services)}</td>
+      <td>${esc(groupLabel(c))}</td><td>${esc(c.type)}</td><td>${esc(c.services)}</td>
       <td><select class="inline" data-assign="${esc(c.id)}" aria-label="Bookkeeper for ${esc(c.name)}">${bkOptions(c.bookkeeper_id, 'Unassigned')}</select></td>
       <td><a href="#tasks" data-client-tasks="${esc(c.id)}">${ot.length}</a>${od ? ` <span class="pill od">${od} overdue</span>` : ''}</td>
       <td>${next ? esc(fmt(next.due)) : ''}</td><td>${esc(c.status)}</td></tr>`;
-  }).join('') || `<tr><td colspan="7" class="empty">${S.clients.size ? 'No clients match.' : 'No clients yet. Add one, or paste your list.'}</td></tr>`;
+  }).join('') || `<tr><td colspan="8" class="empty">${S.clients.size ? 'No clients match.' : 'No clients yet. Add one, or paste your list.'}</td></tr>`;
 }
 
 const STATUSES = ['Not started', 'In progress', 'Waiting on client', 'Ready for review', 'Done'];
@@ -146,6 +159,7 @@ function renderTasks() {
   else if (bk === '_me') { const me = myBookkeeper(); ts = me ? ts.filter(t => assigneeOf(t) === me.id) : []; }
   else if (bk) ts = ts.filter(t => assigneeOf(t) === bk);
   if (cid) ts = ts.filter(t => t.client_id === cid);
+  ts = ts.filter(t => inGroup(S.clients.get(t.client_id)));
   ts.sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999') || (a.title || '').localeCompare(b.title || ''));
   const wk = ymd(new Date(Date.now() + 7 * 864e5));
   const groups = st === 'Done'
@@ -179,6 +193,12 @@ function renderTeam() {
   }).join('') || `<div class="empty">No one on the team yet.${isAdmin() ? ' Add your bookkeepers to start assigning clients.' : ''}</div>`;
 
   if (!isAdmin()) return;
+  $('groups').innerHTML = GROUPS.map(g => {
+    const subs = subsOf(g), inG = [...S.clients.values()].filter(c => (c.client_group || 'Main') === g && c.status !== 'Offboarded');
+    return `<div class="col"><h3>${esc(g)}</h3><div class="muted small">${inG.length} ${inG.length === 1 ? 'client' : 'clients'}</div>
+      <ul class="subs">${subs.map(x => `<li><span>${esc(x.name)} <span class="muted small">${inG.filter(c => c.subgroup_id === x.id).length}</span></span><button type="button" data-edit-sub="${esc(x.id)}">Edit</button></li>`).join('') || '<li class="muted small">No subgroups yet.</li>'}</ul>
+      <button type="button" data-new-sub="${esc(g)}">Add subgroup</button></div>`;
+  }).join('');
   const ps = [...S.profiles.values()].sort((a, b) => (a.is_active - b.is_active) || (a.email || '').localeCompare(b.email || ''));
   $('logins').innerHTML = ps.map(p => {
     const self = p.id === S.me.id;
@@ -195,7 +215,8 @@ function refreshFilters() {
   const people = bks(true).map(b => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('');
   keep('cbk', `<option value="">All bookkeepers</option><option value="_none">Unassigned</option>${people}`);
   keep('tbk', `<option value="">Everyone</option>${myBookkeeper() ? '<option value="_me">My work</option>' : ''}<option value="_none">Unassigned</option>${people}`);
-  keep('tcl', `<option value="">All clients</option>` + [...S.clients.values()].sort(byName).map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join(''));
+  keep('csg', `<option value="">All subgroups</option><option value="_none">No subgroup</option>` + (group ? [group] : GROUPS).flatMap(g => subsOf(g).map(x => `<option value="${esc(x.id)}">${group ? '' : esc(g) + ': '}${esc(x.name)}</option>`)).join(''));
+  keep('tcl', `<option value="">All clients</option>` + [...S.clients.values()].filter(inGroup).sort(byName).map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join(''));
 }
 
 let raf = 0;
@@ -205,6 +226,7 @@ function render() {
     // Don't rebuild a list while someone has one of its dropdowns open.
     if (document.activeElement?.matches('select.inline')) { setTimeout(render, 400); return; }
     for (const el of document.querySelectorAll('[data-admin]')) el.hidden = !isAdmin();
+    for (const b of document.querySelectorAll('#grp button')) b.setAttribute('aria-pressed', b.dataset.group === group);
     refreshFilters(); renderStats();
     ({ assignments: renderBoard, clients: renderClients, tasks: renderTasks, team: renderTeam })[view()]();
   });
@@ -233,6 +255,8 @@ async function openClient(id) {
   $('dClientT').textContent = c ? 'Edit client' : 'New client';
   $('c_name').value = c?.name || ''; $('c_type').value = c?.type || 'Business'; $('c_status').value = c?.status || 'Active';
   $('c_services').value = c?.services || ''; $('c_freq').value = c?.frequency || 'Monthly'; $('c_soft').value = c?.software || 'QuickBooks Online';
+  $('c_grp').value = c?.client_group || group || 'Main';
+  $('c_sub').innerHTML = subOptions($('c_grp').value, c?.subgroup_id || '', 'None');
   $('c_bk').innerHTML = bkOptions(c?.bookkeeper_id || '', 'Unassigned');
   $('c_rev').innerHTML = bkOptions(c?.reviewer_id || '', 'None');
   $('c_notes').value = c?.notes || '';
@@ -251,7 +275,7 @@ async function openClient(id) {
 $('fClient').addEventListener('submit', async e => {
   e.preventDefault();
   const row = {
-    name: $('c_name').value.trim(), type: $('c_type').value, status: $('c_status').value, services: $('c_services').value.trim(),
+    name: $('c_name').value.trim(), client_group: $('c_grp').value, subgroup_id: $('c_sub').value || null, type: $('c_type').value, status: $('c_status').value, services: $('c_services').value.trim(),
     frequency: $('c_freq').value, software: $('c_soft').value, bookkeeper_id: $('c_bk').value || null, reviewer_id: $('c_rev').value || null, notes: $('c_notes').value.trim(),
   };
   if (!row.name) { $('c_err').textContent = 'Enter a client name.'; return; }
@@ -268,6 +292,7 @@ $('fClient').addEventListener('submit', async e => {
   if (err) { $('c_err').textContent = err; return; }
   $('dClient').close(); toast(editing ? 'Client saved' : 'Client added');
 });
+$('c_grp').addEventListener('change', () => { $('c_sub').innerHTML = subOptions($('c_grp').value, '', 'None'); });
 $('c_del').addEventListener('click', async e => {
   if (!confirmStep(e.currentTarget)) return;
   const err = await remove('clients', editing.id);
@@ -336,18 +361,45 @@ $('b_del').addEventListener('click', async e => {
   $('dBk').close(); toast('Removed. Their clients now show as unassigned.');
 });
 
-function openBulk() { $('bulk_txt').value = ''; $('bulk_bk').innerHTML = bkOptions('', 'Unassigned'); $('bulk_err').textContent = ''; $('dBulk').showModal(); }
+function openSub(id, g) {
+  const x = id ? S.subgroups.get(id) : null; editing = x;
+  $('dSubT').textContent = x ? `Edit ${x.client_group} subgroup` : `New ${g} subgroup`;
+  $('s_name').value = x?.name || ''; $('fSub').dataset.sgroup = x?.client_group || g;
+  $('s_del').hidden = !x; armDelete($('s_del'), 'Delete subgroup');
+  $('s_err').textContent = '';
+  $('dSub').showModal();
+}
+$('fSub').addEventListener('submit', async e => {
+  e.preventDefault();
+  const name = $('s_name').value.trim();
+  if (!name) { $('s_err').textContent = 'Enter a name.'; return; }
+  busy(e.target, true);
+  let err = editing ? await update('subgroups', editing.id, { name }) : await insert('subgroups', { client_group: e.target.dataset.sgroup, name });
+  busy(e.target, false);
+  if (/duplicate|unique/i.test(err)) err = 'That group already has a subgroup with this name.';
+  if (err) { $('s_err').textContent = err; return; }
+  $('dSub').close(); toast('Subgroup saved');
+});
+$('s_del').addEventListener('click', async e => {
+  if (!confirmStep(e.currentTarget)) return;
+  const err = await remove('subgroups', editing.id);
+  if (err) { $('s_err').textContent = err; return; }
+  $('dSub').close(); toast('Subgroup deleted. Its clients stay in the group with no subgroup.');
+});
+
+function openBulk() { $('bulk_grp').value = group || 'Main'; $('bulk_sub').innerHTML = subOptions($('bulk_grp').value, '', 'None'); $('bulk_txt').value = ''; $('bulk_bk').innerHTML = bkOptions('', 'Unassigned'); $('bulk_err').textContent = ''; $('dBulk').showModal(); }
+$('bulk_grp').addEventListener('change', () => { $('bulk_sub').innerHTML = subOptions($('bulk_grp').value, '', 'None'); });
 $('fBulk').addEventListener('submit', async e => {
   e.preventDefault();
   const existing = new Set([...S.clients.values()].map(c => c.name.toLowerCase()));
-  const bk = $('bulk_bk').value || null; let skipped = 0;
+  const bk = $('bulk_bk').value || null, client_group = $('bulk_grp').value, subgroup_id = $('bulk_sub').value || null; let skipped = 0;
   const rows = [];
   for (const line of $('bulk_txt').value.split('\n')) {
     const [name, ...rest] = line.split(/\t|,/);
     const nm = (name || '').trim(); if (!nm) continue;
     if (existing.has(nm.toLowerCase())) { skipped++; continue; }
     existing.add(nm.toLowerCase());
-    rows.push({ name: nm, services: rest.join(',').trim(), bookkeeper_id: bk });
+    rows.push({ name: nm, services: rest.join(',').trim(), bookkeeper_id: bk, client_group, subgroup_id });
   }
   if (!rows.length) { $('bulk_err').textContent = skipped ? 'All of those clients are already on the list.' : 'Paste at least one client name.'; return; }
   busy(e.target, true);
@@ -359,7 +411,7 @@ $('fBulk').addEventListener('submit', async e => {
 
 /* ------------------------------------------------------------------ list actions */
 document.addEventListener('click', async e => {
-  const t = e.target.closest('[data-act],[data-edit-client],[data-edit-task],[data-edit-bk],[data-client-tasks],[data-login],[data-signout],[data-auth]');
+  const t = e.target.closest('[data-act],[data-edit-client],[data-edit-task],[data-edit-bk],[data-client-tasks],[data-login],[data-signout],[data-auth],[data-group],[data-edit-sub],[data-new-sub]');
   if (!t) return;
   const d = t.dataset;
   if (d.act === 'new-client') openClient();
@@ -369,6 +421,9 @@ document.addEventListener('click', async e => {
   else if (d.editClient) openClient(d.editClient);
   else if (d.editTask) openTask(d.editTask);
   else if (d.editBk) openBk(d.editBk);
+  else if ('group' in d) { group = d.group; localStorage.setItem('fc_group', group); $('csg').value = ''; if (!inGroup(S.clients.get($('tcl').value))) $('tcl').value = ''; render(); }
+  else if (d.editSub) openSub(d.editSub);
+  else if (d.newSub) openSub(null, d.newSub);
   else if (d.clientTasks) { $('tcl').value = d.clientTasks; $('tst').value = 'open'; $('tbk').value = ''; }
   else if (d.login) {
     if ((d.do === 'revoke' || d.do === 'delete') && !confirmStep(t)) return;
@@ -398,7 +453,7 @@ document.addEventListener('change', async e => {
     const t = S.tasks.get(d.done);
     err = await update('tasks', d.done, { status: el.checked ? 'Done' : 'Not started' });
     if (!err && el.checked && t?.repeat) toast(`Done. The next \u201c${t.title}\u201d is scheduled.`);
-  } else if (['cbk', 'cst', 'tbk', 'tcl', 'tst'].includes(el.id)) render();
+  } else if (['cbk', 'cst', 'csg', 'tbk', 'tcl', 'tst'].includes(el.id)) render();
   if (err) { toast(err); render(); }
 });
 $('cq').addEventListener('input', render);

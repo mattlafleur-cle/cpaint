@@ -4,6 +4,7 @@ An internal web app for tracking clients, their recurring tasks, and which bookk
 
 ## What it does
 
+- **Client groups:** every client is in **Main** or **Tax Work Only**, with optional subgroups inside each that admins manage on the Team tab. The switch at the top right (All, Main, Tax Work Only) limits every tab and the header counts to one group, and each browser remembers the last choice.
 - **Assignments:** one column per active bookkeeper plus an Unassigned column. Reassign a client from its card.
 - **Clients:** a searchable list with bookkeeper, open tasks and next due date. You can paste in a whole list of clients at once.
 - **Tasks:** grouped into overdue, due this week and later, with templates for common work (monthly close, payroll, 941s, 1099s, Form 990). When a repeating task (monthly, quarterly, annual) is marked done, the database schedules the next one.
@@ -22,6 +23,7 @@ A task with no assignee of its own goes to the client's bookkeeper, so reassigni
 | Add, edit, complete and delete tasks | No | Yes | Yes |
 | Delete clients | No | No | Yes |
 | Add, edit and remove team members | No | No | Yes |
+| Add, rename and delete subgroups | No | No | Yes |
 | Approve logins, make admins, revoke access | No | No | Yes |
 
 Anyone can create an account, but new accounts see nothing until an admin approves them. The database enforces these rules (`supabase/schema.sql`), not just the screens.
@@ -75,3 +77,7 @@ Keep tax ID numbers, bank account numbers and passwords out of the notes fields.
 ## Changing the database later
 
 Edit `supabase/schema.sql` and run the whole file again in the SQL Editor. It's written to be safe to rerun.
+
+Smaller upgrade files for databases set up earlier:
+
+- `supabase/migrate-01-client-groups.sql` adds client groups and subgroups (December 2026). Running the whole `schema.sql` again does the same thing.

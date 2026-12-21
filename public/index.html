@@ -90,6 +90,9 @@
       <a href="#clients">Clients</a>
       <a href="#tasks">Tasks</a>
       <a href="#team">Team</a>
+      <div class="seg" id="grp" role="group" aria-label="Client group">
+        <button type="button" data-group="">All</button><button type="button" data-group="Main">Main</button><button type="button" data-group="Tax Work Only">Tax Work Only</button>
+      </div>
     </nav>
   </div>
 </header>
@@ -114,6 +117,7 @@
     </div>
     <div class="bar">
       <input id="cq" class="grow" type="search" placeholder="Search clients, services, notes" aria-label="Search clients">
+      <select id="csg" aria-label="Filter by subgroup"></select>
       <select id="cbk" aria-label="Filter by bookkeeper"></select>
       <select id="cst" aria-label="Filter by status">
         <option value="">All statuses</option>
@@ -122,7 +126,7 @@
       </select>
     </div>
     <table class="stack">
-      <thead><tr><th>Client</th><th>Type</th><th>Services</th><th>Bookkeeper</th><th>Open tasks</th><th>Next due</th><th>Status</th></tr></thead>
+      <thead><tr><th>Client</th><th>Group</th><th>Type</th><th>Services</th><th>Bookkeeper</th><th>Open tasks</th><th>Next due</th><th>Status</th></tr></thead>
       <tbody id="ctable"></tbody>
     </table>
   </section>
@@ -153,6 +157,12 @@
     <div class="team" id="team"></div>
 
     <div class="logins" data-admin>
+      <h2>Client groups</h2>
+      <p class="muted small">Every client is in Main or Tax Work Only. Add subgroups inside each to sort them further. Deleting a subgroup keeps its clients in the group.</p>
+      <div class="team" id="groups"></div>
+    </div>
+
+    <div class="logins" data-admin>
       <h2>Logins</h2>
       <p class="muted small">Everyone who has created an account. New accounts can't see anything until you approve them.</p>
       <table class="stack">
@@ -167,6 +177,10 @@
 <dialog id="dClient"><form method="dialog" id="fClient">
   <h2 id="dClientT">Client</h2>
   <label>Client name<input id="c_name" required></label>
+  <div class="f2">
+    <label>Group<select id="c_grp"><option>Main</option><option>Tax Work Only</option></select></label>
+    <label>Subgroup<select id="c_sub"></select></label>
+  </div>
   <div class="f2">
     <label>Type<select id="c_type"><option>Business</option><option>Nonprofit</option><option>Church or synagogue</option><option>Individual</option><option>Other</option></select></label>
     <label>Status<select id="c_status"><option>Active</option><option>Onboarding</option><option>Paused</option><option>Offboarded</option></select></label>
@@ -232,9 +246,23 @@
   <h2>Paste a client list</h2>
   <p class="muted small" style="margin:0">One client per line. Optional: add a tab or comma, then services. Example: <code>Seascape LLC, Monthly bookkeeping</code></p>
   <textarea id="bulk_txt" style="min-height:200px"></textarea>
+  <div class="f2">
+    <label>Group<select id="bulk_grp"><option>Main</option><option>Tax Work Only</option></select></label>
+    <label>Subgroup<select id="bulk_sub"></select></label>
+  </div>
   <label>Assign all to<select id="bulk_bk"></select></label>
   <div class="err" id="bulk_err" role="alert"></div>
   <div class="actions"><span></span><div><button type="button" data-close>Cancel</button><button class="pri">Add clients</button></div></div>
+</form></dialog>
+
+<dialog id="dSub"><form method="dialog" id="fSub">
+  <h2 id="dSubT">Subgroup</h2>
+  <label>Name<input id="s_name" required></label>
+  <div class="err" id="s_err" role="alert"></div>
+  <div class="actions">
+    <button type="button" class="danger" id="s_del">Delete subgroup</button>
+    <div><button type="button" data-close>Cancel</button><button class="pri">Save</button></div>
+  </div>
 </form></dialog>
 
 <div class="toast" id="toast" role="status"></div>
