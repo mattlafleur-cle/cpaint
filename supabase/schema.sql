@@ -253,6 +253,14 @@ create policy tasks_all on public.tasks for all to authenticated
 drop policy if exists log_read on public.assignment_log;
 create policy log_read on public.assignment_log for select to authenticated using (public.is_staff());
 
+-- Table permissions. Newer Supabase projects don't grant these automatically.
+-- Signed-in users get table access here; the rules above still decide which rows.
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on public.bookkeepers, public.clients, public.tasks to authenticated;
+grant select, update, delete on public.profiles to authenticated;
+grant select on public.assignment_log to authenticated;
+grant execute on function public.is_staff(), public.is_admin() to authenticated;
+
 -- Nothing for anonymous visitors.
 revoke all on public.profiles, public.bookkeepers, public.clients, public.tasks, public.assignment_log from anon;
 
